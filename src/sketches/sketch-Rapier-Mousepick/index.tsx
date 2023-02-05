@@ -1,5 +1,6 @@
 import Rapier from '@dimforge/rapier3d-compat'
-import { useThree } from '@react-three/fiber'
+import { OrbitControls } from '@react-three/drei'
+import { useThree, Vector3 as Vector3Tuple } from '@react-three/fiber'
 import {
     Debug,
     Physics,
@@ -20,47 +21,59 @@ type DraggableUserData = {
     draggable: boolean
 }
 
-const MousePick = () => {
-    const { movementPlaneVisible } = useControls(`${LEVA_KEY}-movement-plane`, {
-        movementPlaneVisible: false,
-    })
+type MousePickControlsProps = {
+    target: Vector3Tuple
+}
+
+const MousePickControls = ({ target }: MousePickControlsProps) => {
+    const { pointerRigidBodyVisible, movementPlaneVisible } = useControls(
+        `${LEVA_KEY}-movement-plane`,
+        {
+            pointerRigidBodyVisible: {
+                label: 'Show Pointer Rigid Body',
+                value: true,
+            },
+            movementPlaneVisible: {
+                label: 'Show Movement Plane',
+                value: false,
+            },
+        }
+    )
 
     const rapier = useRapier()
-
     const camera = useThree((state) => state.camera)
     const gl = useThree((state) => state.gl)
     const mouse = useThree((state) => state.mouse)
 
-    const mouseRigidBody = useRef<RigidBodyApi>(null!)
+    const pointerRigidBody = useRef<RigidBodyApi>(null!)
     const movementPlane = useRef<Mesh>(null!)
 
-    const currentlyDragging = useRef<Rapier.RigidBody | null>(null)
     const joint = useRef<Rapier.ImpulseJoint | null>(null)
 
     const [rayDirection] = useState(() => new Vector3())
     const [raycaster] = useState(() => new Raycaster())
 
+    const [orbitControlsEnabled, setOrbitControlsEnabled] = useState(true)
+
+    const updatePointerRigidBody = () => {
+        raycaster.setFromCamera(mouse, camera)
+        const hits = raycaster.intersectObject(movementPlane.current)
+        const hitPoint = hits.length > 0 ? hits[0].point : undefined
+
+        if (!hitPoint) return
+
+        pointerRigidBody.current.setTranslation(hitPoint)
+    }
+
     useEffect(() => {
         const world = rapier.world.raw()
         const { domElement } = gl
 
-        const updatePointerRigidBody = () => {
-            raycaster.setFromCamera(mouse, camera)
-            const hits = raycaster.intersectObject(movementPlane.current)
-            const hitPoint = hits.length > 0 ? hits[0].point : undefined
-
-            if (!hitPoint) return
-
-            mouseRigidBody.current.setTranslation(hitPoint)
-        }
-
         const onPointerDown = () => {
-            // If we're already dragging something, release it
-            if (currentlyDragging.current) {
+            if (joint.current) {
                 onPointerUp()
             }
 
-            // Raycast
             rayDirection
                 .set(mouse.x, mouse.y, 0.5)
                 .unproject(camera)
@@ -81,22 +94,19 @@ const MousePick = () => {
             )?.draggable
             if (!draggable) return
 
-            currentlyDragging.current = rigidBody
+            setOrbitControlsEnabled(false)
 
-            // Move movement plane to the ray hit position and face it towards the camera
             const rayHitPosition = new Vector3()
                 .copy(camera.position)
                 .add(rayDirection.multiplyScalar(rayColliderIntersection!.toi))
 
             movementPlane.current.position.copy(rayHitPosition)
             movementPlane.current.quaternion.copy(camera.quaternion)
-
-            // Move the pointer rigid body
+            movementPlane.current.updateMatrixWorld()
             updatePointerRigidBody()
 
-            // Create a ball joint
             const rigidBodyAnchor = new Vector3()
-                .copy(mouseRigidBody.current.translation())
+                .copy(pointerRigidBody.current.translation())
                 .sub(rigidBody.translation() as Vector3)
                 .applyQuaternion(
                     new Quaternion()
@@ -109,24 +119,23 @@ const MousePick = () => {
                     new Rapier.Vector3(0, 0, 0),
                     rigidBodyAnchor
                 ),
-                mouseRigidBody.current.raw(),
+                pointerRigidBody.current.raw(),
                 rigidBody,
                 true
             )
         }
 
         const onPointerUp = () => {
-            currentlyDragging.current = null
-
             if (joint.current) {
                 world.removeImpulseJoint(joint.current, true)
                 joint.current = null
             }
+
+            setOrbitControlsEnabled(true)
         }
 
         const onPointerMove = () => {
-            if (!currentlyDragging.current) return
-
+            if (!joint.current) return
             updatePointerRigidBody()
         }
 
@@ -143,17 +152,19 @@ const MousePick = () => {
 
     return (
         <>
-            <mesh visible={movementPlaneVisible} ref={movementPlane}>
+            <mesh ref={movementPlane} visible={movementPlaneVisible}>
                 <planeGeometry args={[100, 100]} />
                 <meshStandardMaterial transparent opacity={0.2} />
             </mesh>
 
-            <RigidBody ref={mouseRigidBody} colliders={false} type="fixed">
-                <mesh>
+            <RigidBody ref={pointerRigidBody} colliders={false} type="fixed">
+                <mesh visible={pointerRigidBodyVisible}>
                     <sphereGeometry args={[0.1]} />
                     <meshBasicMaterial color="red" />
                 </mesh>
             </RigidBody>
+
+            <OrbitControls enabled={orbitControlsEnabled} target={target} />
         </>
     )
 }
@@ -174,22 +185,6 @@ const Cube = (props: RigidBodyProps) => {
     )
 }
 
-const Sphere = (props: RigidBodyProps) => {
-    return (
-        <RigidBody
-            {...props}
-            colliders="ball"
-            type="dynamic"
-            userData={{ draggable: true } as DraggableUserData}
-        >
-            <mesh castShadow receiveShadow>
-                <sphereGeometry args={[0.6]} />
-                <meshStandardMaterial color="orange" />
-            </mesh>
-        </RigidBody>
-    )
-}
-
 const Floor = () => (
     <RigidBody colliders="cuboid" type="fixed" position={[0, -1, 0]}>
         <mesh receiveShadow>
@@ -197,19 +192,6 @@ const Floor = () => (
             <meshStandardMaterial color="#555" />
         </mesh>
     </RigidBody>
-)
-
-const Scene = () => (
-    <>
-        <MousePick />
-
-        <Cube position={[0, 1, 0]} />
-        <Sphere position={[2, 1, 0]} />
-        <Floor />
-
-        <ambientLight intensity={0.5} />
-        <pointLight position={[10, 5, -10]} />
-    </>
 )
 
 export default () => {
@@ -223,9 +205,16 @@ export default () => {
         <>
             <h1 style={{ pointerEvents: 'none' }}>Rapier - Mouse Pick</h1>
 
-            <Canvas camera={{ position: [0, 3, 5] }} shadows>
+            <Canvas camera={{ position: [4, 4, 4] }} shadows>
                 <Physics paused={!visible}>
-                    <Scene />
+                    <MousePickControls target={[0, 1, 0]} />
+
+                    <Cube position={[0, 5, 0]} />
+                    <Floor />
+
+                    <ambientLight intensity={0.5} />
+                    <pointLight position={[-10, 5, 10]} />
+
                     {debug && <Debug />}
                 </Physics>
             </Canvas>
