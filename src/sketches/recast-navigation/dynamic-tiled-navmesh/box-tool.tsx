@@ -9,7 +9,7 @@ const Box = (props: RigidBodyProps) => {
     return (
         <Entity traversable>
             <Component name="rigidBody">
-                <RigidBody {...props} colliders="cuboid">
+                <RigidBody {...props} colliders="cuboid" ccd>
                     <Component name="three">
                         <mesh>
                             <boxGeometry args={[2, 2, 2]} />
@@ -26,7 +26,7 @@ export const BoxTool = () => {
     const camera = useThree((s) => s.camera)
     const scene = useThree((s) => s.scene)
 
-    const [boxes, setBoxes] = useState<THREE.Vector3[]>([])
+    const [boxes, setBoxes] = useState<{ position: THREE.Vector3; quaternion: THREE.Quaternion }[]>([])
 
     const onPointerDown = () => {
         const pointerLocked = document.pointerLockElement !== null
@@ -40,9 +40,13 @@ export const BoxTool = () => {
         if (intersects.length > 0) {
             const intersect = intersects[0]
             const position = intersect.point
-            position.y += 1
+            position.y += 2
 
-            setBoxes((prev) => [...prev, position])
+            const quaternion = new THREE.Quaternion()
+            const yaw = Math.atan2(camera.position.x - position.x, camera.position.z - position.z)
+            quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw)
+
+            setBoxes((prev) => [...prev, { position, quaternion }])
         }
     }
 
@@ -53,8 +57,8 @@ export const BoxTool = () => {
 
     return (
         <>
-            {boxes.map((position, index) => (
-                <Box key={index} position={position} />
+            {boxes.map(({ position, quaternion }, index) => (
+                <Box key={index} position={position} quaternion={quaternion} />
             ))}
         </>
     )
