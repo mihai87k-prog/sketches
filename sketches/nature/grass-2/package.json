@@ -2,7 +2,11 @@
     "name": "@sketches/nature-grass-2",
     "private": true,
     "sketch": {
-        "title": "Nature - Grass 2"
+        "title": "Nature - Grass 2",
+        "tags": [
+            "nature",
+            "grass"
+        ]
     },
     "scripts": {
         "dev": "vite dev",
