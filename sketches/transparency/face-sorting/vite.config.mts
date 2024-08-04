@@ -1,3 +1,3 @@
-import { createCommonConfig } from '../../vite-sketch-common'
+import { createCommonConfig } from '../../../vite-sketch-common'
 
 export default createCommonConfig(import.meta.dirname)
