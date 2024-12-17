@@ -1,5 +1,5 @@
 {
-    "name": "caves",
+    "name": "@sketches/caves",
     "packageManager": "yarn@4.1.1",
     "private": true,
     "sketch": {
