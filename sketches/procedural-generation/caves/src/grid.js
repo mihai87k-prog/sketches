@@ -1,6 +1,6 @@
 import { Vector2 } from './vector.js'
 
-export const CHUNK_SIZE = 16
+export const CHUNK_SIZE = Math.pow(2, 6)
 
 const getChunkCoords = (x, y) => {
     const chunkX = Math.floor(x / CHUNK_SIZE)
