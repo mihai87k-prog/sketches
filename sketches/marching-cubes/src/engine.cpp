@@ -83,6 +83,7 @@ struct VoxelChunk
     uint8_t value[CHUNK_VOXELS];
     uint8_t color[CHUNK_VOXELS * 3]; // r1,g1,b1,r2,g2,b2,...
     int sum;
+    bool dirtyMesh;
 };
 
 struct Voxels
@@ -112,6 +113,7 @@ Voxels *initVoxels(int chunkXMin, int chunkXMax, int chunkYMin, int chunkYMax, i
         std::memset(c->value, 0, CHUNK_VOXELS);
         std::memset(c->color, 0, CHUNK_VOXELS * 3);
         c->sum = 0;
+        c->dirtyMesh = false;
         c->id = static_cast<int>(i);
 
         // compute coordinates for this chunk
@@ -143,6 +145,15 @@ void disposeWorld(Voxels *world)
     delete world;
 }
 
+inline void markChunkDirty(Voxels *world, int cx, int cy, int cz)
+{
+    size_t chunkIndex;
+    if (chunkCoordinateToIndex(cx, cy, cz, world->bounds, chunkIndex))
+    {
+        world->chunks[chunkIndex]->dirtyMesh = true;
+    }
+}
+
 inline void setVoxel(Voxels *world, int wx, int wy, int wz, uint8_t value, uint8_t r, uint8_t g, uint8_t b)
 {
     int cx, cy, cz;
@@ -168,6 +179,131 @@ inline void setVoxel(Voxels *world, int wx, int wy, int wz, uint8_t value, uint8
     chunk->color[voxelIndex * 3 + 2] = b;
 
     chunk->sum += static_cast<int>(value) - static_cast<int>(prevValue);
+    
+    // Mark this chunk as dirty
+    chunk->dirtyMesh = true;
+    
+    // Check if voxel is on chunk boundaries and mark neighboring chunks as dirty
+    // Marching cubes needs to check neighbors, so voxels on boundaries affect adjacent chunks
+    
+    // X boundaries
+    if (lx == 0)
+    {
+        markChunkDirty(world, cx - 1, cy, cz);
+    }
+    else if (lx == CHUNK_SIZE - 1)
+    {
+        markChunkDirty(world, cx + 1, cy, cz);
+    }
+    
+    // Y boundaries
+    if (ly == 0)
+    {
+        markChunkDirty(world, cx, cy - 1, cz);
+    }
+    else if (ly == CHUNK_SIZE - 1)
+    {
+        markChunkDirty(world, cx, cy + 1, cz);
+    }
+    
+    // Z boundaries
+    if (lz == 0)
+    {
+        markChunkDirty(world, cx, cy, cz - 1);
+    }
+    else if (lz == CHUNK_SIZE - 1)
+    {
+        markChunkDirty(world, cx, cy, cz + 1);
+    }
+    
+    // Corner cases: if on multiple boundaries, mark edge and corner neighbors
+    // XY edges
+    if (lx == 0 && ly == 0)
+    {
+        markChunkDirty(world, cx - 1, cy - 1, cz);
+    }
+    if (lx == 0 && ly == CHUNK_SIZE - 1)
+    {
+        markChunkDirty(world, cx - 1, cy + 1, cz);
+    }
+    if (lx == CHUNK_SIZE - 1 && ly == 0)
+    {
+        markChunkDirty(world, cx + 1, cy - 1, cz);
+    }
+    if (lx == CHUNK_SIZE - 1 && ly == CHUNK_SIZE - 1)
+    {
+        markChunkDirty(world, cx + 1, cy + 1, cz);
+    }
+    
+    // XZ edges
+    if (lx == 0 && lz == 0)
+    {
+        markChunkDirty(world, cx - 1, cy, cz - 1);
+    }
+    if (lx == 0 && lz == CHUNK_SIZE - 1)
+    {
+        markChunkDirty(world, cx - 1, cy, cz + 1);
+    }
+    if (lx == CHUNK_SIZE - 1 && lz == 0)
+    {
+        markChunkDirty(world, cx + 1, cy, cz - 1);
+    }
+    if (lx == CHUNK_SIZE - 1 && lz == CHUNK_SIZE - 1)
+    {
+        markChunkDirty(world, cx + 1, cy, cz + 1);
+    }
+    
+    // YZ edges
+    if (ly == 0 && lz == 0)
+    {
+        markChunkDirty(world, cx, cy - 1, cz - 1);
+    }
+    if (ly == 0 && lz == CHUNK_SIZE - 1)
+    {
+        markChunkDirty(world, cx, cy - 1, cz + 1);
+    }
+    if (ly == CHUNK_SIZE - 1 && lz == 0)
+    {
+        markChunkDirty(world, cx, cy + 1, cz - 1);
+    }
+    if (ly == CHUNK_SIZE - 1 && lz == CHUNK_SIZE - 1)
+    {
+        markChunkDirty(world, cx, cy + 1, cz + 1);
+    }
+    
+    // Corner cases: all 8 corners
+    if (lx == 0 && ly == 0 && lz == 0)
+    {
+        markChunkDirty(world, cx - 1, cy - 1, cz - 1);
+    }
+    if (lx == 0 && ly == 0 && lz == CHUNK_SIZE - 1)
+    {
+        markChunkDirty(world, cx - 1, cy - 1, cz + 1);
+    }
+    if (lx == 0 && ly == CHUNK_SIZE - 1 && lz == 0)
+    {
+        markChunkDirty(world, cx - 1, cy + 1, cz - 1);
+    }
+    if (lx == 0 && ly == CHUNK_SIZE - 1 && lz == CHUNK_SIZE - 1)
+    {
+        markChunkDirty(world, cx - 1, cy + 1, cz + 1);
+    }
+    if (lx == CHUNK_SIZE - 1 && ly == 0 && lz == 0)
+    {
+        markChunkDirty(world, cx + 1, cy - 1, cz - 1);
+    }
+    if (lx == CHUNK_SIZE - 1 && ly == 0 && lz == CHUNK_SIZE - 1)
+    {
+        markChunkDirty(world, cx + 1, cy - 1, cz + 1);
+    }
+    if (lx == CHUNK_SIZE - 1 && ly == CHUNK_SIZE - 1 && lz == 0)
+    {
+        markChunkDirty(world, cx + 1, cy + 1, cz - 1);
+    }
+    if (lx == CHUNK_SIZE - 1 && ly == CHUNK_SIZE - 1 && lz == CHUNK_SIZE - 1)
+    {
+        markChunkDirty(world, cx + 1, cy + 1, cz + 1);
+    }
 }
 
 inline void getVoxel(const Voxels *voxels, int x, int y, int z, uint8_t *value, uint8_t *r, uint8_t *g, uint8_t *b)
@@ -622,6 +758,497 @@ void mesh(const Voxels *voxels, const VoxelChunk *chunk, ChunkGeometry *out)
     }
 }
 
+// raycast result structure
+struct RaycastResult
+{
+    bool hit;
+    float positionX;
+    float positionY;
+    float positionZ;
+    float normalX;
+    float normalY;
+    float normalZ;
+    uint8_t value;
+    uint8_t r;
+    uint8_t g;
+    uint8_t b;
+    float distance;
+    int voxelX;
+    int voxelY;
+    int voxelZ;
+};
+
+/**
+ * Cast a ray through the voxel world using DDA algorithm.
+ * Optimized to skip nonexistent or empty chunks (chunk.sum === 0).
+ */
+void raycastVoxels(
+    RaycastResult *out,
+    const Voxels *voxels,
+    float originX, float originY, float originZ,
+    float dirX, float dirY, float dirZ,
+    float maxDistance)
+{
+    // space transformation: move to voxel coordinates by adding 0.5 to origin
+    float tOriginX = originX + 0.5f;
+    float tOriginY = originY + 0.5f;
+    float tOriginZ = originZ + 0.5f;
+
+    // current voxel position (integer coordinates)
+    int x = static_cast<int>(std::floor(tOriginX));
+    int y = static_cast<int>(std::floor(tOriginY));
+    int z = static_cast<int>(std::floor(tOriginZ));
+
+    // step direction for each axis (-1 or 1)
+    int stepX = dirX >= 0 ? 1 : -1;
+    int stepY = dirY >= 0 ? 1 : -1;
+    int stepZ = dirZ >= 0 ? 1 : -1;
+
+    // tMax: distance along ray to next voxel boundary on each axis
+    // tDelta: distance along ray between voxel boundaries on each axis
+    float tDeltaX = dirX != 0.0f ? std::abs(1.0f / dirX) : std::numeric_limits<float>::max();
+    float tDeltaY = dirY != 0.0f ? std::abs(1.0f / dirY) : std::numeric_limits<float>::max();
+    float tDeltaZ = dirZ != 0.0f ? std::abs(1.0f / dirZ) : std::numeric_limits<float>::max();
+
+    // calculate initial tMax values
+    float tMaxX, tMaxY, tMaxZ;
+
+    if (dirX >= 0)
+    {
+        tMaxX = (std::floor(tOriginX) + 1.0f - tOriginX) / dirX;
+    }
+    else
+    {
+        tMaxX = (tOriginX - std::floor(tOriginX)) / -dirX;
+    }
+
+    if (dirY >= 0)
+    {
+        tMaxY = (std::floor(tOriginY) + 1.0f - tOriginY) / dirY;
+    }
+    else
+    {
+        tMaxY = (tOriginY - std::floor(tOriginY)) / -dirY;
+    }
+
+    if (dirZ >= 0)
+    {
+        tMaxZ = (std::floor(tOriginZ) + 1.0f - tOriginZ) / dirZ;
+    }
+    else
+    {
+        tMaxZ = (tOriginZ - std::floor(tOriginZ)) / -dirZ;
+    }
+
+    // track which face we hit for normal calculation
+    float hitNormalX = 0, hitNormalY = 0, hitNormalZ = 0;
+    float distance = 0;
+
+    // DDA traversal
+    while (distance < maxDistance)
+    {
+        // check current chunk
+        int cx, cy, cz;
+        worldPositionToChunkCoordinates(x, y, z, cx, cy, cz);
+
+        size_t chunkIndex;
+        bool inBounds = chunkCoordinateToIndex(cx, cy, cz, voxels->bounds, chunkIndex);
+
+        // if chunk doesn't exist or is empty, skip to chunk exit boundary
+        if (!inBounds || voxels->chunks[chunkIndex]->sum == 0)
+        {
+            // calculate chunk boundaries
+            int chunkMinX = cx * CHUNK_SIZE;
+            int chunkMinY = cy * CHUNK_SIZE;
+            int chunkMinZ = cz * CHUNK_SIZE;
+            int chunkMaxX = chunkMinX + CHUNK_SIZE;
+            int chunkMaxY = chunkMinY + CHUNK_SIZE;
+            int chunkMaxZ = chunkMinZ + CHUNK_SIZE;
+
+            // find distance to exit this chunk
+            float tExitX = std::numeric_limits<float>::max();
+            float tExitY = std::numeric_limits<float>::max();
+            float tExitZ = std::numeric_limits<float>::max();
+
+            if (dirX > 0)
+            {
+                float t = (chunkMaxX - tOriginX) / dirX;
+                if (t > distance)
+                    tExitX = t;
+            }
+            else if (dirX < 0)
+            {
+                float t = (chunkMinX - tOriginX) / dirX;
+                if (t > distance)
+                    tExitX = t;
+            }
+
+            if (dirY > 0)
+            {
+                float t = (chunkMaxY - tOriginY) / dirY;
+                if (t > distance)
+                    tExitY = t;
+            }
+            else if (dirY < 0)
+            {
+                float t = (chunkMinY - tOriginY) / dirY;
+                if (t > distance)
+                    tExitY = t;
+            }
+
+            if (dirZ > 0)
+            {
+                float t = (chunkMaxZ - tOriginZ) / dirZ;
+                if (t > distance)
+                    tExitZ = t;
+            }
+            else if (dirZ < 0)
+            {
+                float t = (chunkMinZ - tOriginZ) / dirZ;
+                if (t > distance)
+                    tExitZ = t;
+            }
+
+            // find the minimum valid exit distance
+            float tExit = std::min({tExitX, tExitY, tExitZ});
+
+            if (tExit >= maxDistance || tExit == std::numeric_limits<float>::max())
+            {
+                out->hit = false;
+                return;
+            }
+
+            // jump to the chunk boundary voxel
+            const float epsilon = 0.0001f;
+            float exitX = tOriginX + dirX * (tExit + epsilon);
+            float exitY = tOriginY + dirY * (tExit + epsilon);
+            float exitZ = tOriginZ + dirZ * (tExit + epsilon);
+
+            x = static_cast<int>(std::floor(exitX));
+            y = static_cast<int>(std::floor(exitY));
+            z = static_cast<int>(std::floor(exitZ));
+
+            // recalculate tMax values for the new position
+            if (dirX != 0.0f)
+            {
+                tMaxX = dirX >= 0 ? (x + 1 - tOriginX) / dirX : (tOriginX - x) / -dirX;
+            }
+            if (dirY != 0.0f)
+            {
+                tMaxY = dirY >= 0 ? (y + 1 - tOriginY) / dirY : (tOriginY - y) / -dirY;
+            }
+            if (dirZ != 0.0f)
+            {
+                tMaxZ = dirZ >= 0 ? (z + 1 - tOriginZ) / dirZ : (tOriginZ - z) / -dirZ;
+            }
+
+            distance = tExit;
+
+            // update hit normal based on which face we exited through
+            if (tExit == tExitX)
+            {
+                hitNormalX = -stepX;
+                hitNormalY = 0;
+                hitNormalZ = 0;
+            }
+            else if (tExit == tExitY)
+            {
+                hitNormalX = 0;
+                hitNormalY = -stepY;
+                hitNormalZ = 0;
+            }
+            else
+            {
+                hitNormalX = 0;
+                hitNormalY = 0;
+                hitNormalZ = -stepZ;
+            }
+
+            continue;
+        }
+
+        // check current voxel
+        uint8_t value, r, g, b;
+        getVoxel(voxels, x, y, z, &value, &r, &g, &b);
+
+        if (value >= ISOLEVEL)
+        {
+            // hit!
+            out->hit = true;
+
+            // calculate hit position
+            float hitPosX = tOriginX + dirX * distance;
+            float hitPosY = tOriginY + dirY * distance;
+            float hitPosZ = tOriginZ + dirZ * distance;
+
+            // convert back to original world space by subtracting the 0.5 offset
+            out->positionX = hitPosX - 0.5f;
+            out->positionY = hitPosY - 0.5f;
+            out->positionZ = hitPosZ - 0.5f;
+            out->normalX = hitNormalX;
+            out->normalY = hitNormalY;
+            out->normalZ = hitNormalZ;
+            out->value = value;
+            out->r = r;
+            out->g = g;
+            out->b = b;
+            out->distance = distance;
+            out->voxelX = x;
+            out->voxelY = y;
+            out->voxelZ = z;
+            return;
+        }
+
+        // step to next voxel boundary
+        if (tMaxX < tMaxY && tMaxX < tMaxZ)
+        {
+            x += stepX;
+            distance = tMaxX;
+            tMaxX += tDeltaX;
+            hitNormalX = -stepX;
+            hitNormalY = 0;
+            hitNormalZ = 0;
+        }
+        else if (tMaxY < tMaxZ)
+        {
+            y += stepY;
+            distance = tMaxY;
+            tMaxY += tDeltaY;
+            hitNormalX = 0;
+            hitNormalY = -stepY;
+            hitNormalZ = 0;
+        }
+        else
+        {
+            z += stepZ;
+            distance = tMaxZ;
+            tMaxZ += tDeltaZ;
+            hitNormalX = 0;
+            hitNormalY = 0;
+            hitNormalZ = -stepZ;
+        }
+    }
+
+    out->hit = false;
+}
+
+// dirty mesh helpers
+bool isChunkDirty(const VoxelChunk *chunk)
+{
+    return chunk->dirtyMesh;
+}
+
+void setChunkDirty(VoxelChunk *chunk, bool dirty)
+{
+    chunk->dirtyMesh = dirty;
+}
+
+void clearChunkDirty(VoxelChunk *chunk)
+{
+    chunk->dirtyMesh = false;
+}
+
+// ===== SIMPLEX NOISE =====
+// Based on Stefan Gustavson's implementation
+static const uint8_t perm[512] = {
+    151,160,137,91,90,15,131,13,201,95,96,53,194,233,7,225,140,36,103,30,69,142,
+    8,99,37,240,21,10,23,190,6,148,247,120,234,75,0,26,197,62,94,252,219,203,117,
+    35,11,32,57,177,33,88,237,149,56,87,174,20,125,136,171,168,68,175,74,165,71,
+    134,139,48,27,166,77,146,158,231,83,111,229,122,60,211,133,230,220,105,92,41,
+    55,46,245,40,244,102,143,54,65,25,63,161,1,216,80,73,209,76,132,187,208,89,
+    18,169,200,196,135,130,116,188,159,86,164,100,109,198,173,186,3,64,52,217,226,
+    250,124,123,5,202,38,147,118,126,255,82,85,212,207,206,59,227,47,16,58,17,182,
+    189,28,42,223,183,170,213,119,248,152,2,44,154,163,70,221,153,101,155,167,43,
+    172,9,129,22,39,253,19,98,108,110,79,113,224,232,178,185,112,104,218,246,97,
+    228,251,34,242,193,238,210,144,12,191,179,162,241,81,51,145,235,249,14,239,
+    107,49,192,214,31,181,199,106,157,184,84,204,176,115,121,50,45,127,4,150,254,
+    138,236,205,93,222,114,67,29,24,72,243,141,128,195,78,66,215,61,156,180,
+    151,160,137,91,90,15,131,13,201,95,96,53,194,233,7,225,140,36,103,30,69,142,
+    8,99,37,240,21,10,23,190,6,148,247,120,234,75,0,26,197,62,94,252,219,203,117,
+    35,11,32,57,177,33,88,237,149,56,87,174,20,125,136,171,168,68,175,74,165,71,
+    134,139,48,27,166,77,146,158,231,83,111,229,122,60,211,133,230,220,105,92,41,
+    55,46,245,40,244,102,143,54,65,25,63,161,1,216,80,73,209,76,132,187,208,89,
+    18,169,200,196,135,130,116,188,159,86,164,100,109,198,173,186,3,64,52,217,226,
+    250,124,123,5,202,38,147,118,126,255,82,85,212,207,206,59,227,47,16,58,17,182,
+    189,28,42,223,183,170,213,119,248,152,2,44,154,163,70,221,153,101,155,167,43,
+    172,9,129,22,39,253,19,98,108,110,79,113,224,232,178,185,112,104,218,246,97,
+    228,251,34,242,193,238,210,144,12,191,179,162,241,81,51,145,235,249,14,239,
+    107,49,192,214,31,181,199,106,157,184,84,204,176,115,121,50,45,127,4,150,254,
+    138,236,205,93,222,114,67,29,24,72,243,141,128,195,78,66,215,61,156,180
+};
+
+static const float grad3[12][3] = {
+    {1,1,0},{-1,1,0},{1,-1,0},{-1,-1,0},
+    {1,0,1},{-1,0,1},{1,0,-1},{-1,0,-1},
+    {0,1,1},{0,-1,1},{0,1,-1},{0,-1,-1}
+};
+
+inline float dot3(const float g[3], float x, float y, float z) {
+    return g[0]*x + g[1]*y + g[2]*z;
+}
+
+float simplexNoise3D(float x, float y, float z, int seed) {
+    // Add seed offset
+    x += seed * 0.123f;
+    y += seed * 0.456f;
+    z += seed * 0.789f;
+    
+    const float F3 = 1.0f/3.0f;
+    const float G3 = 1.0f/6.0f;
+    
+    float s = (x+y+z)*F3;
+    int i = (int)std::floor(x+s);
+    int j = (int)std::floor(y+s);
+    int k = (int)std::floor(z+s);
+    
+    float t = (i+j+k)*G3;
+    float X0 = i-t;
+    float Y0 = j-t;
+    float Z0 = k-t;
+    float x0 = x-X0;
+    float y0 = y-Y0;
+    float z0 = z-Z0;
+    
+    int i1, j1, k1, i2, j2, k2;
+    if(x0>=y0) {
+        if(y0>=z0) { i1=1; j1=0; k1=0; i2=1; j2=1; k2=0; }
+        else if(x0>=z0) { i1=1; j1=0; k1=0; i2=1; j2=0; k2=1; }
+        else { i1=0; j1=0; k1=1; i2=1; j2=0; k2=1; }
+    } else {
+        if(y0<z0) { i1=0; j1=0; k1=1; i2=0; j2=1; k2=1; }
+        else if(x0<z0) { i1=0; j1=1; k1=0; i2=0; j2=1; k2=1; }
+        else { i1=0; j1=1; k1=0; i2=1; j2=1; k2=0; }
+    }
+    
+    float x1 = x0 - i1 + G3;
+    float y1 = y0 - j1 + G3;
+    float z1 = z0 - k1 + G3;
+    float x2 = x0 - i2 + 2.0f*G3;
+    float y2 = y0 - j2 + 2.0f*G3;
+    float z2 = z0 - k2 + 2.0f*G3;
+    float x3 = x0 - 1.0f + 3.0f*G3;
+    float y3 = y0 - 1.0f + 3.0f*G3;
+    float z3 = z0 - 1.0f + 3.0f*G3;
+    
+    int ii = i & 255;
+    int jj = j & 255;
+    int kk = k & 255;
+    
+    int gi0 = perm[ii+perm[jj+perm[kk]]] % 12;
+    int gi1 = perm[ii+i1+perm[jj+j1+perm[kk+k1]]] % 12;
+    int gi2 = perm[ii+i2+perm[jj+j2+perm[kk+k2]]] % 12;
+    int gi3 = perm[ii+1+perm[jj+1+perm[kk+1]]] % 12;
+    
+    float n0, n1, n2, n3;
+    float t0 = 0.6f - x0*x0 - y0*y0 - z0*z0;
+    if(t0<0) n0 = 0.0f;
+    else {
+        t0 *= t0;
+        n0 = t0 * t0 * dot3(grad3[gi0], x0, y0, z0);
+    }
+    
+    float t1 = 0.6f - x1*x1 - y1*y1 - z1*z1;
+    if(t1<0) n1 = 0.0f;
+    else {
+        t1 *= t1;
+        n1 = t1 * t1 * dot3(grad3[gi1], x1, y1, z1);
+    }
+    
+    float t2 = 0.6f - x2*x2 - y2*y2 - z2*z2;
+    if(t2<0) n2 = 0.0f;
+    else {
+        t2 *= t2;
+        n2 = t2 * t2 * dot3(grad3[gi2], x2, y2, z2);
+    }
+    
+    float t3 = 0.6f - x3*x3 - y3*y3 - z3*z3;
+    if(t3<0) n3 = 0.0f;
+    else {
+        t3 *= t3;
+        n3 = t3 * t3 * dot3(grad3[gi3], x3, y3, z3);
+    }
+    
+    return 32.0f*(n0 + n1 + n2 + n3);
+}
+
+float fbm3(float x, float y, float z, int seed, int octaves, float lacunarity, float gain) {
+    float amplitude = 1.0f;
+    float frequency = 1.0f;
+    float sum = 0.0f;
+    float maxValue = 0.0f;
+    
+    for (int i = 0; i < octaves; i++) {
+        sum += amplitude * simplexNoise3D(x * frequency, y * frequency, z * frequency, seed + i);
+        maxValue += amplitude;
+        amplitude *= gain;
+        frequency *= lacunarity;
+    }
+    
+    return sum / maxValue;
+}
+
+void generateChunk(VoxelChunk* chunk, int cx, int cy, int cz, int seed) {
+    if (!chunk) return;
+    
+    const float isoScale = 0.0125f;
+    const float threshold = 0.05f;
+    
+    for (int lz = 0; lz < CHUNK_SIZE; lz++) {
+        for (int ly = 0; ly < CHUNK_SIZE; ly++) {
+            for (int lx = 0; lx < CHUNK_SIZE; lx++) {
+                int wx = cx * CHUNK_SIZE + lx;
+                int wy = cy * CHUNK_SIZE + ly;
+                int wz = cz * CHUNK_SIZE + lz;
+                
+                // noise
+                float n = fbm3(wx * isoScale, wy * isoScale, wz * isoScale, seed, 5, 2.0f, 0.5f);
+                
+                // smoothstep
+                float t = (n - (threshold - 0.2f)) / 0.4f;
+                t = std::max(0.0f, std::min(1.0f, t));
+                float solidity = t * t * (3.0f - 2.0f * t);
+                
+                if (solidity > 0.01f) {
+                    // color generation (HSV-based)
+                    float h = (fbm3(wz * 0.004f, wx * 0.004f, wy * 0.004f, seed + 1000, 3, 2.0f, 0.6f) + 1.0f) * 0.5f;
+                    float sCol = 0.8f;
+                    float vCol = 1.0f;
+                    int ih = (int)std::floor(h * 6.0f);
+                    float fh = h * 6.0f - ih;
+                    float p = vCol * (1.0f - sCol);
+                    float q = vCol * (1.0f - fh * sCol);
+                    float t = vCol * (1.0f - (1.0f - fh) * sCol);
+                    
+                    float r = 1.0f, g = 1.0f, b = 1.0f;
+                    switch (ih % 6) {
+                        case 0: r = vCol; g = t; b = p; break;
+                        case 1: r = q; g = vCol; b = p; break;
+                        case 2: r = p; g = vCol; b = t; break;
+                        case 3: r = p; g = q; b = vCol; break;
+                        case 4: r = t; g = p; b = vCol; break;
+                        case 5: r = vCol; g = p; b = q; break;
+                    }
+                    
+                    uint8_t finalR = (uint8_t)(r * solidity * 255.0f);
+                    uint8_t finalG = (uint8_t)(g * solidity * 255.0f);
+                    uint8_t finalB = (uint8_t)(b * solidity * 255.0f);
+                    uint8_t density = (uint8_t)(solidity * 255.0f);
+                    
+                    // set voxel
+                    size_t idx = lx + lz * CHUNK_SIZE + ly * CHUNK_SIZE * CHUNK_SIZE;
+                    chunk->value[idx] = density;
+                    chunk->color[idx * 3 + 0] = finalR;
+                    chunk->color[idx * 3 + 1] = finalG;
+                    chunk->color[idx * 3 + 2] = finalB;
+                }
+            }
+        }
+    }
+    
+    // recompute sum
+    recomputeChunkSum(chunk);
+}
+
 // bindings
 EMSCRIPTEN_BINDINGS(VoxelsModule)
 {
@@ -637,6 +1264,11 @@ EMSCRIPTEN_BINDINGS(VoxelsModule)
     function("chunkValuesView", &chunkValuesView, allow_raw_pointers());
     function("chunkColorsView", &chunkColorsView, allow_raw_pointers());
     function("recomputeChunkSum", &recomputeChunkSum, allow_raw_pointers());
+    
+    // dirty mesh tracking
+    function("isChunkDirty", &isChunkDirty, allow_raw_pointers());
+    function("setChunkDirty", &setChunkDirty, allow_raw_pointers());
+    function("clearChunkDirty", &clearChunkDirty, allow_raw_pointers());
 
     constant("CHUNK_BITS", CHUNK_BITS);
     constant("CHUNK_SIZE", CHUNK_SIZE);
@@ -660,6 +1292,33 @@ EMSCRIPTEN_BINDINGS(VoxelsModule)
 
     // mesh
     function("mesh", &mesh, allow_raw_pointers());
+
+    // raycast
+    class_<RaycastResult>("RaycastResult")
+        .constructor<>()
+        .property("hit", &RaycastResult::hit)
+        .property("positionX", &RaycastResult::positionX)
+        .property("positionY", &RaycastResult::positionY)
+        .property("positionZ", &RaycastResult::positionZ)
+        .property("normalX", &RaycastResult::normalX)
+        .property("normalY", &RaycastResult::normalY)
+        .property("normalZ", &RaycastResult::normalZ)
+        .property("value", &RaycastResult::value)
+        .property("r", &RaycastResult::r)
+        .property("g", &RaycastResult::g)
+        .property("b", &RaycastResult::b)
+        .property("distance", &RaycastResult::distance)
+        .property("voxelX", &RaycastResult::voxelX)
+        .property("voxelY", &RaycastResult::voxelY)
+        .property("voxelZ", &RaycastResult::voxelZ);
+
+    function("raycastVoxels", &raycastVoxels, allow_raw_pointers());
+    
+    // generation
+    function("generateChunk", &generateChunk, allow_raw_pointers());
+    
+    // voxel manipulation
+    function("setVoxel", &setVoxel, allow_raw_pointers());
 }
 
 // large constants!
