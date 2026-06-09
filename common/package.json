@@ -6,7 +6,7 @@
     "dependencies": {
         "@sketches/common": "workspace:*",
         "@react-three/drei": "^10.7.7",
-        "@react-three/fiber": "^9.5.0",
+        "@react-three/fiber": "^9.6.1",
         "@use-gesture/react": "^10.3.1",
         "leva": "^0.10.0",
         "r3f-perf": "^7.2.1",

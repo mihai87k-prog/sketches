@@ -15,7 +15,7 @@
     "dependencies": {
         "@sketches/common": "workspace:*",
         "@react-three/drei": "^10.7.7",
-        "@react-three/fiber": "^9.5.0",
+        "@react-three/fiber": "^9.6.1",
         "leva": "^0.10.0",
         "mathcat": "0.0.6",
         "react": "^19.2.0",
