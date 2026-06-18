@@ -18,7 +18,7 @@
         "@react-three/fiber": "^9.5.0",
         "@react-three/rapier": "^2.2.0",
         "@sketches/simple-voxels-lib": "workspace:*",
-        "leva": "^0.10.0",
+        "leva": "^0.10.1",
         "mathcat": "0.0.6",
         "react": "^19.2.0",
         "react-dom": "^19.2.0",
